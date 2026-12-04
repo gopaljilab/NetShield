@@ -13,3 +13,6 @@ api_router.include_router(prediction_router)
 api_router.include_router(statistics_router)
 
 __all__ = ["api_router"]
+
+from backend.app.api.routes.capture import router as capture_router
+api_router.include_router(capture_router)

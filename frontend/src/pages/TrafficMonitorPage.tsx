@@ -1,3 +1,4 @@
+import { CaptureMonitor } from '../components/CaptureMonitor';
 import React, { useState } from 'react';
 import {
   Activity,
@@ -35,9 +36,9 @@ export const TrafficMonitorPage: React.FC<TrafficMonitorPageProps> = ({ onNaviga
     setSubmittingPreset(preset.id);
     try {
       toast.info(`Evaluating sample flow (${preset.name}) with ${selectedModel.toUpperCase()}...`, 'Telemetry Ingestion');
-      const response = await apiClient.predict(preset.flow, selectedModel);
+      const response = await apiClient.predict(preset.flow, selectedModel, 'sample');
       addPredictionToHistory({
-        id: `flow-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        id: response.prediction_id || `flow-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         timestamp: response.timestamp,
         prediction: response.prediction,
         label: response.label,
@@ -83,6 +84,7 @@ export const TrafficMonitorPage: React.FC<TrafficMonitorPageProps> = ({ onNaviga
   return (
     <>
       <div className="space-y-6">
+        <CaptureMonitor />
         {/* Banner */}
         <div className="bg-navy-900/90 border border-navy-800 p-6 rounded-xl space-y-2">
           <div className="flex items-center gap-2 text-cyan-400">
@@ -227,7 +229,7 @@ export const TrafficMonitorPage: React.FC<TrafficMonitorPageProps> = ({ onNaviga
             </div>
           </div>
 
-          {isRefreshing ? (
+          {isRefreshing && predictionHistory.length === 0 ? (
             <SkeletonTable rows={5} columns={8} />
           ) : filteredHistory.length > 0 ? (
             <div className="overflow-x-auto rounded-lg border border-navy-800">

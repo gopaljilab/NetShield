@@ -65,7 +65,7 @@ export const SettingsPage: React.FC = () => {
     resetApiUrl();
     setInputUrl(apiClient.getBaseUrl());
     setSaveSuccess(true);
-    toast.info('Reset backend URL to default: http://localhost:8000', 'URL Reset');
+    toast.info('Reset backend URL to deployment default', 'URL Reset');
     setTimeout(() => setSaveSuccess(false), 3000);
   };
 
@@ -120,7 +120,7 @@ export const SettingsPage: React.FC = () => {
                   type="button"
                   onClick={() => setIsResetUrlModalOpen(true)}
                   className="px-3 py-2 text-slate-400 hover:text-slate-200 text-xs rounded-lg hover:bg-navy-800 transition-colors"
-                  title="Reset to default http://localhost:8000"
+                  title="Reset to deployment default"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                 </button>
@@ -147,7 +147,7 @@ export const SettingsPage: React.FC = () => {
               </div>
             )}
             <p className="text-[11px] text-slate-400">
-              Default is <code className="text-cyan-400 font-mono">http://localhost:8000</code>. Override can also be supplied via <code className="text-cyan-400 font-mono">VITE_API_URL</code> environment variable.
+              The default uses the dashboard’s API proxy. Override can also be supplied via <code className="text-cyan-400 font-mono">VITE_API_URL</code> environment variable.
             </p>
           </div>
 
@@ -316,8 +316,8 @@ export const SettingsPage: React.FC = () => {
         onClose={() => setIsResetUrlModalOpen(false)}
         onConfirm={handleConfirmResetUrl}
         title="Reset Backend API URL?"
-        description="This will clear your customized API endpoint from browser storage and reset it to default http://localhost:8000."
-        confirmText="Reset to http://localhost:8000"
+        description="This will clear your customized API endpoint from browser storage and reset it to deployment default."
+        confirmText="Reset to deployment default"
         variant="warning"
       />
 

@@ -7,6 +7,7 @@ from backend.app.schemas.prediction import (
     PredictionResponse,
     BatchPredictionRequest,
     BatchPredictionResponse,
+    RecentPredictionsResponse,
 )
 from backend.app.services.prediction_service import prediction_service
 from backend.app.utils.validation import sanitize_error_message
@@ -35,13 +36,17 @@ async def predict_flow(
         None,
         description="Optional model override (e.g. 'xgboost', 'random_forest'). Defaults to 'xgboost'.",
     ),
+    source: Optional[str] = Query(
+        "api",
+        description="Origin tag for telemetry feed ('single', 'sample', 'live_capture', 'api').",
+    ),
 ) -> PredictionResponse:
     """Predict whether a network flow is Normal or an Attack."""
     # Query parameter overrides body field if provided, else use body field
     selected_model = model_name or flow.model_name
 
     try:
-        return prediction_service.predict_single(flow, selected_model)
+        return prediction_service.predict_single(flow, selected_model, source=source)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -71,6 +76,10 @@ async def predict_batch_flows(
         None,
         description="Optional model override for the batch. Defaults to 'xgboost'.",
     ),
+    source: Optional[str] = Query(
+        "batch",
+        description="Origin tag for telemetry feed ('batch', 'live_capture', 'api').",
+    ),
 ) -> BatchPredictionResponse:
     """Predict traffic classifications for a batch of network flows."""
     if isinstance(payload, BatchPredictionRequest):
@@ -87,9 +96,27 @@ async def predict_batch_flows(
         )
 
     try:
-        return prediction_service.predict_batch(flows, selected_model)
+        return prediction_service.predict_batch(flows, selected_model, source=source)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=sanitize_error_message(str(exc)),
         ) from exc
+
+
+@router.get(
+    "/predictions/recent",
+    response_model=RecentPredictionsResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Get Recent Flow Predictions",
+    description="Returns recent classified network flows across all ingestion sources (live capture, API, UI).",
+)
+async def get_recent_predictions(
+    limit: int = Query(100, ge=1, le=200, description="Maximum recent records to return."),
+) -> RecentPredictionsResponse:
+    """Return recent server-recorded flow predictions (newest first)."""
+    recent = prediction_service.get_recent_predictions(limit=limit)
+    return RecentPredictionsResponse(
+        total_available=len(recent),
+        predictions=recent,
+    )

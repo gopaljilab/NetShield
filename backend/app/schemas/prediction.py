@@ -1,6 +1,6 @@
 """Pydantic schemas for network flow prediction requests and responses."""
 
-from typing import List, Optional, Any
+from typing import Literal, List, Optional, Any
 from pydantic import BaseModel, Field, ConfigDict, model_validator
 
 
@@ -52,7 +52,7 @@ class NetworkFlowInput(BaseModel):
     ct_src_dport_ltm: float = Field(..., ge=0.0, description="No. connections of same src and dst port in 100 connections")
     ct_dst_sport_ltm: float = Field(..., ge=0.0, description="No. connections of same dst and src port in 100 connections")
     ct_dst_src_ltm: float = Field(..., ge=0.0, description="No. connections of same src and dst in 100 connections")
-    is_ftp_login: float = Field(..., ge=0.0, le=1.0, description="1 if FTP session authenticated by user/pass, else 0")
+    is_ftp_login: Literal[0, 1, 2, 4] = Field(..., description="Raw UNSW FTP field; 2 and 4 are observed nonbinary dataset codes.")
     ct_ftp_cmd: float = Field(..., ge=0.0, description="No. flows with command in FTP session")
     ct_flw_http_mthd: float = Field(..., ge=0.0, description="No. flows with HTTP methods (GET, POST)")
     ct_src_ltm: float = Field(..., ge=0.0, description="No. connections of same src in 100 connections")
@@ -80,6 +80,7 @@ class NetworkFlowInput(BaseModel):
 
 class PredictionResponse(BaseModel):
     """Prediction outcome for a single network flow record."""
+    prediction_id: Optional[str] = Field(None, description="Unique server-assigned prediction ID")
     prediction: int = Field(..., description="0 for Normal traffic, 1 for Attack traffic")
     label: str = Field(..., description="'Normal' or 'Attack'")
     probability: Optional[float] = Field(
@@ -91,6 +92,42 @@ class PredictionResponse(BaseModel):
     preprocessing_duration_ms: float = Field(..., description="Feature transformation latency in milliseconds")
     inference_duration_ms: float = Field(..., description="Model inference latency in milliseconds")
     total_duration_ms: float = Field(..., description="Total end-to-end request latency in milliseconds")
+
+
+class FlowSummarySchema(BaseModel):
+    """Compact summary of a classified network flow for telemetry feeds."""
+    proto: str
+    service: str
+    state: str
+    sbytes: float
+    dbytes: float
+    dur: float
+
+
+class DurationBreakdownSchema(BaseModel):
+    """Per-stage latency measurements in milliseconds."""
+    preprocessing_ms: float
+    inference_ms: float
+    total_ms: float
+
+
+class RecentPredictionItem(BaseModel):
+    """Server-side recent prediction item synchronized with frontend telemetry history."""
+    id: str
+    timestamp: str
+    prediction: int
+    label: str
+    probability: Optional[float] = None
+    model_used: str
+    flowSummary: FlowSummarySchema
+    durations: DurationBreakdownSchema
+    source: str = "api"
+
+
+class RecentPredictionsResponse(BaseModel):
+    """List of recent server-recorded classifications (newest first)."""
+    total_available: int
+    predictions: List[RecentPredictionItem]
 
 
 class BatchPredictionRequest(BaseModel):

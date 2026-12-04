@@ -46,6 +46,7 @@ export interface StatisticsResponse {
 }
 
 export interface PredictionResponse {
+  prediction_id?: string | null;
   prediction: 0 | 1;
   label: 'Normal' | 'Attack';
   probability: number | null;
@@ -54,6 +55,11 @@ export interface PredictionResponse {
   preprocessing_duration_ms: number;
   inference_duration_ms: number;
   total_duration_ms: number;
+}
+
+export interface RecentPredictionsResponse {
+  total_available: number;
+  predictions: import('./flow').PredictionHistoryItem[];
 }
 
 export interface BatchPredictionResponse {

@@ -17,6 +17,7 @@ services:
     ports:
       - "8000:8000"
     environment:
+      - NETSHIELD_CAPTURE_TOKEN
       - PYTHONUNBUFFERED=1
       - NETSHIELD_DEFAULT_MODEL=xgboost
     networks:
@@ -25,6 +26,8 @@ services:
   frontend-dev:
     image: node:20-alpine
     container_name: netshield-frontend-dev
+    environment:
+      - NETSHIELD_PROXY_TARGET=http://backend-dev:8000
     working_dir: /app
     volumes:
       - ./frontend:/app

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import {
   HealthResponse,
   ModelMetadata,
@@ -64,46 +64,66 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return [];
     }
   });
+  const dismissedIdsRef = useRef<Set<string>>(new Set());
+
+  const persistHistory = (items: PredictionHistoryItem[]) => {
+    try {
+      sessionStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(items));
+    } catch {
+      // quota exceeded fallback
+    }
+  };
+
+  const mergeServerPredictions = useCallback((serverItems: PredictionHistoryItem[]) => {
+    if (!serverItems || serverItems.length === 0) return;
+    setPredictionHistory((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      const newOnes = serverItems.filter(
+        (item) => !existingIds.has(item.id) && !dismissedIdsRef.current.has(item.id)
+      );
+      if (newOnes.length === 0) return prev;
+      const merged = [...newOnes, ...prev].slice(0, 100);
+      persistHistory(merged);
+      return merged;
+    });
+  }, []);
 
   const addPredictionToHistory = useCallback((item: PredictionHistoryItem) => {
+    dismissedIdsRef.current.delete(item.id);
     setPredictionHistory((prev) => {
-      const next = [item, ...prev].slice(0, 100); // keep most recent 100
-      try {
-        sessionStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // quota exceeded fallback
+      if (prev.some((existing) => existing.id === item.id)) {
+        return prev;
       }
+      const next = [item, ...prev].slice(0, 100); // keep most recent 100
+      persistHistory(next);
       return next;
     });
   }, []);
 
   const removeHistoryItems = useCallback((ids: string[]) => {
     const idSet = new Set(ids);
+    ids.forEach((id) => dismissedIdsRef.current.add(id));
     setPredictionHistory((prev) => {
       const next = prev.filter((item) => !idSet.has(item.id));
-      try {
-        sessionStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // quota fallback
-      }
+      persistHistory(next);
       return next;
     });
   }, []);
 
   const restoreHistoryItems = useCallback((items: PredictionHistoryItem[]) => {
+    items.forEach((item) => dismissedIdsRef.current.delete(item.id));
     setPredictionHistory((prev) => {
       const next = [...items, ...prev].slice(0, 100);
-      try {
-        sessionStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // quota fallback
-      }
+      persistHistory(next);
       return next;
     });
   }, []);
 
   const clearHistory = useCallback(() => {
-    setPredictionHistory([]);
+    setPredictionHistory((prev) => {
+      prev.forEach((item) => dismissedIdsRef.current.add(item.id));
+      return [];
+    });
     sessionStorage.removeItem(HISTORY_STORAGE_KEY);
   }, []);
 
@@ -148,6 +168,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const statsData = await apiClient.getStatistics();
       setStatistics(statsData);
 
+      // Sync recent backend predictions (captures live packet streams & external API calls)
+      try {
+        const recentData = await apiClient.getRecentPredictions(100);
+        mergeServerPredictions(recentData.predictions);
+      } catch {
+        // Older backends without /predictions/recent continue working normally
+      }
+
       setLastUpdated(new Date());
     } catch (err: unknown) {
       setConnectionStatus('disconnected');
@@ -157,7 +185,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } finally {
       setIsRefreshing(false);
     }
-  }, [selectedModel]);
+  }, [selectedModel, mergeServerPredictions]);
 
   const [isSampleRunning, setIsSampleRunning] = useState<boolean>(false);
 
@@ -172,9 +200,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
             : SAMPLE_FLOWS.slice(0, Math.min(count, SAMPLE_FLOWS.length));
 
         for (const sample of samplesToRun) {
-          const res = await apiClient.predict(sample.flow, selectedModel);
+          const res = await apiClient.predict(sample.flow, selectedModel, 'sample');
           addPredictionToHistory({
-            id: `pred-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+            id: res.prediction_id || `pred-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
             timestamp: res.timestamp,
             prediction: res.prediction,
             label: res.label,

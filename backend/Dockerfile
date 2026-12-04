@@ -35,7 +35,7 @@ COPY ml/ /app/ml/
 COPY research/reports/model_comparison.csv /app/research/reports/model_comparison.csv
 
 # Ensure correct file permissions for the non-root user
-RUN chown -R netshield:netshield /app
+RUN install -d -o netshield -g netshield -m 700 /home/netshield/.netshield && chown -R netshield:netshield /app
 
 # Switch to non-root user
 USER netshield

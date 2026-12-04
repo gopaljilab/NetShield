@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test src/tests/test_frontend.mjs"
+    "test": "node --test src/tests/test_frontend.mjs",
+    "lint": "tsc --noEmit --noUnusedLocals --noUnusedParameters --noFallthroughCasesInSwitch",
+    "test:capture": "node --test src/tests/capture_browser.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

@@ -40,7 +40,11 @@ async def lifespan(app: FastAPI):
         logger.error(f"CRITICAL: Failed to initialize NetShield ML artifacts: {exc}", exc_info=True)
         raise RuntimeError(f"NetShield startup aborted due to model loading failure: {exc}") from exc
 
-    yield
+    try:
+        yield
+    finally:
+        from backend.app.api.routes.capture import stop
+        stop()
 
     logger.info("Shutting down NetShield NIDS API backend...")
 

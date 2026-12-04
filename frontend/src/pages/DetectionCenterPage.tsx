@@ -283,7 +283,7 @@ export const DetectionCenterPage: React.FC<DetectionCenterPageProps> = ({ onNavi
       </div>
 
       {/* Reusable DataTable with Search, Bulk Actions, and Column Toggles */}
-      {isRefreshing ? (
+      {isRefreshing && predictionHistory.length === 0 ? (
         <SkeletonTable rows={6} columns={7} />
       ) : (
         <DataTable

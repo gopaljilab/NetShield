@@ -90,10 +90,10 @@ export const Header: React.FC<HeaderProps> = ({
       // Pick a random sample preset
       const sample = SAMPLE_FLOWS[Math.floor(Math.random() * SAMPLE_FLOWS.length)];
       toast.info(`Evaluating flow with ${selectedModel.toUpperCase()}...`, 'Quick Flow Test');
-      const res = await apiClient.predict(sample.flow, selectedModel);
+      const res = await apiClient.predict(sample.flow, selectedModel, 'sample');
 
       addPredictionToHistory({
-        id: `pred-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        id: res.prediction_id || `pred-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
         timestamp: res.timestamp,
         prediction: res.prediction,
         label: res.label,

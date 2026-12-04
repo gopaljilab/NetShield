@@ -124,7 +124,7 @@ export const BatchCsvUploader: React.FC<BatchCsvUploaderProps> = ({ onBatchCompl
     setParsingError(null);
 
     try {
-      const response = await apiClient.predictBatch(parsedFlows, selectedModel);
+      const response = await apiClient.predictBatch(parsedFlows, selectedModel, 'batch');
       setBatchResult(response);
       onBatchComplete(response);
       refreshData();

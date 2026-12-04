@@ -16,11 +16,14 @@ services:
     ports:
       - "8000:8000"
     environment:
+      - NETSHIELD_CAPTURE_TOKEN
       - PYTHONUNBUFFERED=1
       - NETSHIELD_DEFAULT_MODEL=xgboost
       - NETSHIELD_MAX_BATCH_SIZE=5000
       - NETSHIELD_MODELS_DIR=/app/ml/saved_models
       - NETSHIELD_METRICS_FILE=/app/research/reports/model_comparison.csv
+    volumes:
+      - capture-history:/home/netshield/.netshield
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/v1/health"]
       interval: 10s
@@ -49,3 +52,6 @@ networks:
   netshield-network:
     name: netshield-network
     driver: bridge
+
+volumes:
+  capture-history:

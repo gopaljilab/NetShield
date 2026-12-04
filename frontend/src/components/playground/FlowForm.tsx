@@ -176,7 +176,7 @@ export const FlowForm: React.FC<FlowFormProps> = ({ onSuccess }) => {
 
     try {
       toast.info(`Evaluating flow with ${selectedModel.toUpperCase()}...`, 'Submitting Flow');
-      const response = await apiClient.predict(flow, selectedModel);
+      const response = await apiClient.predict(flow, selectedModel, 'single');
       onSuccess(response, flow);
 
       if (response.label === 'Attack') {

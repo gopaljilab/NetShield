@@ -19,7 +19,7 @@ export const PredictionPlaygroundPage: React.FC = () => {
   const handleSingleSuccess = (result: PredictionResponse, submittedFlow: NetworkFlowRecord) => {
     setLatestSingleResult({ result, flow: submittedFlow });
     addPredictionToHistory({
-      id: `playground-${Date.now()}`,
+      id: result.prediction_id || `playground-${Date.now()}`,
       timestamp: result.timestamp,
       prediction: result.prediction,
       label: result.label,
@@ -46,7 +46,7 @@ export const PredictionPlaygroundPage: React.FC = () => {
     // Add first 10 to session history
     response.predictions.slice(0, 10).forEach((p, idx) => {
       addPredictionToHistory({
-        id: `batch-${Date.now()}-${idx}`,
+        id: p.prediction_id || `batch-${Date.now()}-${idx}`,
         timestamp: p.timestamp,
         prediction: p.prediction,
         label: p.label,

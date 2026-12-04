@@ -4,27 +4,18 @@ import {
   StatisticsResponse,
   PredictionResponse,
   BatchPredictionResponse,
+  RecentPredictionsResponse,
 } from '../types/api';
 import { NetworkFlowRecord } from '../types/flow';
 
 // Default backend API URL with fallback order: localStorage -> env -> default
-const DEFAULT_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const DEFAULT_API_URL = import.meta.env.VITE_API_URL || '';
 
 class NetShieldApiClient {
   private baseUrl: string;
 
   constructor() {
-    let stored = localStorage.getItem('netshield_api_url');
-    // If stored URL points to a known non-backend frontend port (e.g. 3001, 3000, 5173, 5174, 5175)
-    // or is pointing to the same port as the frontend, clean it and reset to DEFAULT_API_URL (port 8000)
-    if (stored) {
-      const isFrontendPort = /:(3000|3001|5173|5174|5175)\b/.test(stored);
-      if (isFrontendPort) {
-        console.warn(`[NetShield] Clearing stale frontend URL "${stored}" from localStorage. Resetting to backend: ${DEFAULT_API_URL}`);
-        localStorage.removeItem('netshield_api_url');
-        stored = null;
-      }
-    }
+    const stored = localStorage.getItem('netshield_api_url');
     this.baseUrl = stored || DEFAULT_API_URL;
   }
 
@@ -83,34 +74,6 @@ class NetShieldApiClient {
 
       return (await response.json()) as T;
     } catch (err: unknown) {
-      // Auto-recovery: If connection failed and we were using a non-default URL (like an accidental frontend port),
-      // auto-reset to DEFAULT_API_URL (http://localhost:8000) and retry once!
-      if (this.baseUrl !== DEFAULT_API_URL) {
-        console.warn(`[NetShield] Request to ${this.baseUrl} failed. Auto-recovering to backend at ${DEFAULT_API_URL}...`);
-        this.resetBaseUrl();
-        try {
-          const recoveryUrl = `${DEFAULT_API_URL}${endpoint}`;
-          const recoveryResponse = await fetch(recoveryUrl, { ...options, headers });
-          if (recoveryResponse.ok) {
-            return (await recoveryResponse.json()) as T;
-          }
-        } catch {
-          // Fall through to proxy attempt
-        }
-      }
-
-      // Secondary auto-recovery: Try relative endpoint through Vite dev proxy
-      if (typeof window !== 'undefined' && this.baseUrl !== '') {
-        try {
-          const proxyResponse = await fetch(endpoint, { ...options, headers });
-          if (proxyResponse.ok) {
-            return (await proxyResponse.json()) as T;
-          }
-        } catch {
-          // Fall through to original error
-        }
-      }
-
       if (err instanceof Error) {
         throw err;
       }
@@ -133,12 +96,21 @@ class NetShieldApiClient {
     return this.request<StatisticsResponse>('/api/v1/statistics');
   }
 
+  // Recent Server-Recorded Flow Predictions (Live Capture + API)
+  public async getRecentPredictions(limit = 100): Promise<RecentPredictionsResponse> {
+    return this.request<RecentPredictionsResponse>(`/api/v1/predictions/recent?limit=${limit}`);
+  }
+
   // Single Flow Classification
   public async predict(
     flow: NetworkFlowRecord,
-    modelName?: string
+    modelName?: string,
+    source?: string
   ): Promise<PredictionResponse> {
-    const query = modelName ? `?model_name=${encodeURIComponent(modelName)}` : '';
+    const params = new URLSearchParams();
+    if (modelName) params.set('model_name', modelName);
+    if (source) params.set('source', source);
+    const query = params.toString() ? `?${params.toString()}` : '';
     return this.request<PredictionResponse>(`/api/v1/predict${query}`, {
       method: 'POST',
       body: JSON.stringify(flow),
@@ -148,9 +120,13 @@ class NetShieldApiClient {
   // Batch Flows Classification
   public async predictBatch(
     flows: NetworkFlowRecord[],
-    modelName?: string
+    modelName?: string,
+    source?: string
   ): Promise<BatchPredictionResponse> {
-    const query = modelName ? `?model_name=${encodeURIComponent(modelName)}` : '';
+    const params = new URLSearchParams();
+    if (modelName) params.set('model_name', modelName);
+    if (source) params.set('source', source);
+    const query = params.toString() ? `?${params.toString()}` : '';
     return this.request<BatchPredictionResponse>(`/api/v1/predict/batch${query}`, {
       method: 'POST',
       body: JSON.stringify({ flows, model_name: modelName }),

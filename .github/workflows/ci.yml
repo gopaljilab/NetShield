@@ -38,7 +38,7 @@ jobs:
       - name: Install System Dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgomp1
+          sudo apt-get install -y --no-install-recommends libgomp1 tcpdump
 
       - name: Install Python Dependencies
         run: |
@@ -76,7 +76,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node-version: [18.x, 20.x]
+        node-version: [20.x, 22.x]
 
     steps:
       - name: Checkout Code
@@ -95,7 +95,7 @@ jobs:
 
       - name: TypeScript Static Typecheck
         working-directory: frontend
-        run: npx tsc --noEmit
+        run: npm run lint
 
       - name: Build Production Frontend Bundle
         working-directory: frontend
@@ -104,6 +104,11 @@ jobs:
       - name: Execute Frontend Contract & Edge Case Tests (20 Tests)
         working-directory: frontend
         run: npm test
+
+      - name: Exercise capture controls in Chrome
+        if: matrix.node-version == '22.x'
+        working-directory: frontend
+        run: npm run test:capture
 
       - name: Upload Production Dist Artifact
         uses: actions/upload-artifact@v4
@@ -192,6 +197,7 @@ jobs:
 
       - name: Verify Frontend Container Response & Proxy
         run: |
+          curl -f http://localhost:3001/api/v1/health
           curl -f http://localhost:3001/healthz
           curl -s http://localhost:3001/ | grep -q "NETSHIELD" || (echo "Frontend index did not load" && exit 1)
 

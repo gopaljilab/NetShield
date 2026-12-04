@@ -91,6 +91,7 @@ test('5. API client contract matches FastAPI backend routes', () => {
   assert.ok(clientContent.includes('/api/v1/health'), 'Must call /api/v1/health');
   assert.ok(clientContent.includes('/api/v1/models'), 'Must call /api/v1/models');
   assert.ok(clientContent.includes('/api/v1/statistics'), 'Must call /api/v1/statistics');
+  assert.ok(clientContent.includes('/api/v1/predictions/recent'), 'Must call /api/v1/predictions/recent');
   assert.ok(clientContent.includes('/api/v1/predict'), 'Must call /api/v1/predict');
   assert.ok(clientContent.includes('/api/v1/predict/batch'), 'Must call /api/v1/predict/batch');
 });

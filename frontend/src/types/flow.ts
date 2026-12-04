@@ -116,7 +116,7 @@ export const FLOW_FIELDS: FlowFieldMeta[] = [
   { key: 'ct_src_dport_ltm', label: 'Connections Src-DstPort', category: 'counts', description: 'Connections of same src and dst port in 100', type: 'number', min: 0, step: 1 },
   { key: 'ct_dst_sport_ltm', label: 'Connections Dst-SrcPort', category: 'counts', description: 'Connections of same dst and src port in 100', type: 'number', min: 0, step: 1 },
   { key: 'ct_dst_src_ltm', label: 'Connections Dst-Src', category: 'counts', description: 'Connections between same src and dst in 100', type: 'number', min: 0, step: 1 },
-  { key: 'is_ftp_login', label: 'Is FTP Login (0/1)', category: 'counts', description: '1 if FTP session authenticated, else 0', type: 'select', options: ['0', '1'] },
+  { key: 'is_ftp_login', label: 'FTP login dataset code', category: 'counts', description: 'Raw dataset code; 2 and 4 have undocumented semantics', type: 'select', options: ['0', '1', '2', '4'] },
   { key: 'ct_ftp_cmd', label: 'FTP Commands Count', category: 'counts', description: 'Count of FTP commands in session', type: 'number', min: 0, step: 1 },
   { key: 'ct_flw_http_mthd', label: 'HTTP Methods Count', category: 'counts', description: 'Count of HTTP methods (GET, POST)', type: 'number', min: 0, step: 1 },
   { key: 'ct_src_ltm', label: 'Connections Src LTM', category: 'counts', description: 'Connections from source in last 100', type: 'number', min: 0, step: 1 },
@@ -144,5 +144,5 @@ export interface PredictionHistoryItem {
     inference_ms: number;
     total_ms: number;
   };
-  source: 'single' | 'batch' | 'sample';
+  source: 'single' | 'batch' | 'sample' | 'live_capture' | 'api';
 }
