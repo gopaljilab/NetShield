@@ -17,21 +17,22 @@ backend/
 │   ├── config.py                 # Environment-aware application configuration
 │   ├── schemas/
 │   │   ├── __init__.py
-│   │   ├── prediction.py         # 42-feature input, single & batch prediction schemas
+│   │   ├── prediction.py         # 42-feature input, single, batch & recent prediction schemas
 │   │   ├── health.py             # Health check schema
 │   │   ├── models.py             # Model discovery and benchmark schemas
 │   │   └── statistics.py         # Ephemeral telemetry and counter schemas
 │   ├── services/
 │   │   ├── __init__.py
 │   │   ├── model_service.py      # Artifact loading, model whitelisting, metadata lookup
-│   │   └── prediction_service.py # Preprocessing orchestration, inference timing, thread-safe metrics
+│   │   └── prediction_service.py # Preprocessing, inference timing, recent prediction history & metrics
 │   ├── api/
 │   │   ├── __init__.py
 │   │   └── routes/
 │   │       ├── __init__.py       # Aggregated API v1 router
+│   │       ├── capture.py        # Host capture control, 7-feature capture_tree & SQLite storage
 │   │       ├── health.py         # GET /api/v1/health
 │   │       ├── models.py         # GET /api/v1/models
-│   │       ├── prediction.py     # POST /api/v1/predict & POST /api/v1/predict/batch
+│   │       ├── prediction.py     # POST /api/v1/predict, POST /api/v1/predict/batch & GET /api/v1/predictions/recent
 │   │       └── statistics.py     # GET /api/v1/statistics
 │   └── utils/
 │       ├── __init__.py
@@ -39,13 +40,15 @@ backend/
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py               # Test fixtures (TestClient, sample normal/attack flows)
+│   ├── test_batch_predict.py     # Vectorized batch prediction tests
+│   ├── test_edge_cases.py        # Extreme payloads, traversal/XSS guards & model coverage tests
 │   ├── test_health.py            # Health and landing route tests
 │   ├── test_models.py            # Model discovery tests
 │   ├── test_predict.py           # Single flow inference tests
-│   ├── test_batch_predict.py     # Vectorized batch prediction tests
-│   ├── test_statistics.py        # Cumulative counter tests
+│   ├── test_statistics.py        # Cumulative counter and recent prediction sync tests
 │   └── test_validation.py        # Schema validation, leakage rejection & sanitization tests
-├── requirements.txt              # Production and testing dependencies
+├── Dockerfile                    # Multi-stage Python 3.11 container with non-root netshield user
+├── requirements.txt              # Pinned production and testing dependencies
 └── README.md                     # Backend developer & operational guide
 ```
 
@@ -96,15 +99,20 @@ The interactive documentation will be available at:
 
 ## 5. Running the Automated Test Suite
 
-Execute the comprehensive 23-test backend test suite:
+Execute the 45-test backend API test suite:
 ```bash
 pytest backend/tests/ -v
 ```
 
-Run all project tests (including Phase 2 pipeline tests):
+Run the full repository Python test suite (45 backend API tests + 26 ML & host-capture integration tests; 2 opt-in smoke/E2E tests in `tests/test_capture_control.py` and `tests/test_live_capture.py` skip unless `NETSHIELD_LIVE_SMOKE=1` or `NETSHIELD_BROWSER_E2E=1` is set):
 ```bash
-pytest backend/tests/ tests/ -v
+pytest -v
 ```
+
+### Key Pinned Runtime Dependencies (`backend/requirements.txt`)
+- `fastapi==0.128.8`, `uvicorn[standard]==0.39.0`, `pydantic==2.11.7`
+- `scikit-learn==1.6.1`, `xgboost==2.1.4`, `joblib==1.5.3`, `pandas==2.3.3`, `numpy==2.0.2`, `scipy==1.13.1`, `threadpoolctl==3.7.0`
+- `pytest==8.4.1`, `httpx==0.28.1`
 
 ---
 
@@ -238,9 +246,14 @@ curl -X POST "http://localhost:8000/api/v1/predict?model_name=xgboost" \
      }'
 ```
 
+**Optional Query Parameters**:
+- `model_name`: Override default model (`xgboost`, `random_forest`, `decision_tree`, `logistic_regression`, `linear_svc`)
+- `source`: Origin tag for recent-history telemetry (`single`, `batch`, `sample`, `live_capture`, `api`; normalized server-side)
+
 **Response (200 OK)**:
 ```json
 {
+  "prediction_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "prediction": 0,
   "label": "Normal",
   "probability": 0.0615,
@@ -355,6 +368,26 @@ curl -X GET http://localhost:8000/api/v1/statistics
 }
 ```
 
+### F. Recent Prediction Feed Synchronization
+- **Endpoint**: `GET /api/v1/predictions/recent`
+- **Description**: Returns newest-first recent classifications from the thread-safe server ring buffer (`maxlen=200`) so dashboard clients stay synchronized with CLI/API submissions without flicker.
+- **Query Parameter**: `limit` (integer count of recent items to return; e.g., `?limit=100`).
+- **Response (`RecentPredictionsResponse`)**: Contains `total_available` and `predictions[]` items (`id`, `timestamp`, `prediction`, `label`, `probability`, `model_used`, `flowSummary`, `durations`, and normalized `source`: `single`, `batch`, `sample`, `live_capture`, `api`).
+
+### G. Host Packet Capture & Flow Telemetry (`/api/v1/capture/*`)
+NetShield includes an optional SQLite-backed capture subsystem alongside the 42-feature UNSW-NB15 inference routes. Sensitive ingestion and host control routes require Bearer authentication using `NETSHIELD_CAPTURE_TOKEN` (validated via `hmac.compare_digest`), and lifecycle control (`start`/`stop`/interface enumeration) requires `NETSHIELD_HOST_CONTROL=1` on a non-root backend process (`os.geteuid() != 0`; running as UID 0 returns `403`).
+
+| Method | Endpoint | Auth / Guard | Purpose |
+|---|---|---|---|
+| `POST` | `/api/v1/capture/flows` | Bearer `NETSHIELD_CAPTURE_TOKEN` | Idempotently classifies & persists 15-field `Flow` batches (`source`: `live_capture` or `pcap`) using `capture_tree.joblib` (7 features: `dur`, `spkts`, `dpkts`, `sbytes`, `dbytes`, `sttl`, `dttl`) into `$NETSHIELD_STATE_DIR/predictions.sqlite` (default `~/.netshield`). |
+| `GET` | `/api/v1/capture/interfaces` | Bearer + `NETSHIELD_HOST_CONTROL=1` | Enumerates host network interfaces available for capture. |
+| `POST` | `/api/v1/capture/start` | Bearer + `NETSHIELD_HOST_CONTROL=1` + non-root | Starts managed `collector.live_capture` on the requested `{"interface": "..."}` (`202 Accepted`). |
+| `POST` | `/api/v1/capture/stop` | Bearer + `NETSHIELD_HOST_CONTROL=1` | Terminates an active managed collector (also triggered cleanly on FastAPI shutdown). |
+| `GET` | `/api/v1/capture/status` | Local dashboard telemetry | Reports collector state, packet/parsed/flow/spool counters, and directional byte-rate series. |
+| `GET` | `/api/v1/capture/stats` | Query `?source=live_capture\|pcap` | Returns SQLite-persisted capture totals and recent `live_capture` / `pcap` flow classifications. |
+
+> See [Host Packet Capture Guide](../docs/host-capture.md) and [Capture Feature Mapping Contract](../docs/capture-features.md) for deployment setup, macOS `ChmodBPF` permissions, and `capture_tree` domain-shift considerations (`UNSW-NB15` TTL/partial-flow differences on live Wi-Fi traffic).
+
 ---
 
 ## 7. Error Handling & Validation Rules
@@ -362,6 +395,7 @@ curl -X GET http://localhost:8000/api/v1/statistics
 | HTTP Status | Error Type | Trigger Condition | Example Error Response |
 |---|---|---|---|
 | **400 Bad Request** | Business Logic | Unsupported model or empty batch | `{"error": "Bad Request", "detail": "Model 'resnet' is not available."}` |
+| **401 / 403 Auth & Host Guard** | Operator Auth / Privilege | Missing/invalid `NETSHIELD_CAPTURE_TOKEN` or root (`uid=0`) capture attempt | `{"detail": "Invalid or missing capture token"}` / `{"detail": "Refusing host packet capture while backend runs as root"}` |
 | **422 Unprocessable Content** | Schema Validation | Missing feature, negative metric, or forbidden column | `{"error": "Validation Error", "detail": [{"field": "dur", "message": "Input should be greater than or equal to 0"}]}` |
 | **500 Internal Error** | Server Exception | Uncaught runtime error | `{"error": "Internal Server Error", "detail": "An internal server error occurred while processing the request."}` |
 

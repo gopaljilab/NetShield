@@ -29,10 +29,10 @@ Inspired by elite defense platforms (Querytel Sentinel, NetWatch, and Intercepto
   - Breakdown of cumulative inferences by machine learning model.
 - **Stream Activity**: Recent session predictions with quick link to the Detection Center.
 
-### 2. Traffic Monitor
-- **Preset Dispatch Deck**: One-click dispatch of verified UNSW-NB15 flow presets (Normal HTTP, Backdoor Probe, DoS Flood, Exploit).
-- **Flow Stream Table**: Real-time event log with filter tabs (All, Normal, Attacks) and duration/latency instrumentation.
-- **Scope Disclaimer**: Explicitly explains offline UNSW-NB15 flow evaluation mode (no claim of live promiscuous packet capture).
+### 2. Traffic Monitor (`/traffic`)
+- **Preset Dispatch Deck**: One-click dispatch of verified UNSW-NB15 flow presets (Normal HTTP, Backdoor Probe, DoS Flood, Exploit, Reconnaissance).
+- **Flow Stream Table**: Real-time event log with filter tabs (All, Normal, Attacks), server-synced classification IDs, and duration/latency instrumentation.
+- **Host Packet Capture Panel (`CaptureMonitor`)**: Operator-token-authenticated interface to start, stop, or restart live non-root packet capture via the backend host controller, inspect available OS interfaces, track packet/parsed/spool counters and directional incoming/outgoing byte rates, and review recent `Live interface` vs `PCAP replay` predictions classified by `capture_tree` (see [Host Packet Capture Guide](../docs/host-capture.md)).
 
 ### 3. Detection Center
 - **Threat Triage**: Dedicated anomaly investigation view displaying all flows flagged as Label 1 (Attack).
@@ -52,11 +52,19 @@ Inspired by elite defense platforms (Querytel Sentinel, NetWatch, and Intercepto
 - **Batch CSV Upload**: In-browser CSV file parsing with PapaParse, automatic leakage exclusion (`label`, `attack_cat`, `id`), preview table, batch classification via API, and annotated CSV download.
 
 ### 6. Settings
-- **Backend Connection Configuration**: Change or reset the API Base URL with in-browser persistence.
+- **Backend Connection Configuration**: Change or reset the API Base URL with in-browser persistence (defaults to same-origin `/api/v1` via Vite proxy in dev and Nginx in Docker).
 - **Interactive Ping**: Live latency probe testing backend connectivity.
-- **Model Engine Selection**: Global selector switching the active classifier across all queries.
+- **Model Engine Selection**: Global selector switching the active 42-feature UNSW-NB15 classifier across queries.
 - **Polling Preferences**: Auto-refresh rate (5s, 10s, 30s, or manual).
 - **Cache Management**: One-click clear of ephemeral session history.
+
+### 7. Academic Showcase (`/academic`)
+- **Project Abstract & Citation Overview**: Highlights the Course Code `BCS586` research context, IEEE references, faculty supervision, and development team.
+
+### Global UX & Productivity Features
+- **Command Palette (`⌘K` / `Ctrl+K`)**: Instant page navigation, model switching, and action dispatch.
+- **Keyboard Shortcuts Modal (`?`)**: Quick reference for page hotkeys (`1`–`7`), manual refresh (`R`), and modal dismissal (`ESC`).
+- **First-Run Onboarding Tour**: Guided modal introducing dashboard workflows to new SOC operators.
 
 ---
 
@@ -90,7 +98,7 @@ npm install
 ```bash
 npm run dev
 ```
-Open [http://localhost:3000](http://localhost:3000) in your web browser.
+Open [http://localhost:3001](http://localhost:3001) in your web browser (`vite.config.ts` runs with `strictPort: true` and proxies `/api` requests to `NETSHIELD_PROXY_TARGET`, defaulting to `http://127.0.0.1:8000`).
 
 ### Build Production Bundle
 ```bash
@@ -98,25 +106,36 @@ npm run build
 ```
 Compiled production assets will be output to `frontend/dist/`.
 
-### Run Automated Tests
+### Lint & Run Automated Tests
 ```bash
+# TypeScript typecheck + ESLint
+npm run lint
+
+# Run the 20 frontend contract & production-bundle verification tests
 npm test
+
+# Optional: run headless Chrome verification of the Capture Monitor UI
+npm run test:capture
 ```
 
 ---
 
-## 5. Environment Variables
+## 5. Environment Variables & API Proxy
 
 Create a `.env` file in `frontend/` (optional):
 ```bash
 VITE_API_URL=http://localhost:8000
 ```
-If not specified, the client defaults to `http://localhost:8000`, with user overrides configurable in the Settings page and persisted to `localStorage`.
+If `VITE_API_URL` is not specified, `DEFAULT_API_URL` defaults to an empty string (`""`), routing API requests through the same-origin `/api/v1` reverse proxy:
+- **Vite Development Server (`npm run dev`):** Proxies `/api/*` to `NETSHIELD_PROXY_TARGET` (default `http://127.0.0.1:8000`).
+- **Docker / Production Nginx (`nginx.conf`):** Proxies `/api/` to `http://backend:8000`.
+
+Users can also override the API Base URL at runtime on the **Settings** page (persisted to `localStorage`).
 
 ---
 
 ## 6. Defensive Security & Anti-Leakage Rules
 
 - **Zero Data Leakage Boundary**: The frontend schema strictly prohibits `id`, `attack_cat`, and `label` in single-flow and batch prediction payloads. In CSV uploads, any detected leakage columns are automatically stripped prior to API dispatch.
-- **Real Telemetry**: No simulated numbers or random number generators are used for statistics. All metrics reflect actual backend API responses.
-- **Session History Persistence**: Frontend event history is ephemerally stored in browser `sessionStorage` and clearly labeled as session telemetry, making it distinct from database-backed persistence.
+- **Real Telemetry**: No simulated numbers or random number generators are used for statistics. All metrics reflect actual backend API responses (`GET /api/v1/statistics`, `GET /api/v1/predictions/recent`, and `/api/v1/capture/*`).
+- **Telemetry & Capture Persistence**: UI flow session history is stored in browser `sessionStorage`, while host packet capture and PCAP replay flows submitted via `/api/v1/capture/flows` are persisted on the backend in `$NETSHIELD_STATE_DIR/predictions.sqlite`.
